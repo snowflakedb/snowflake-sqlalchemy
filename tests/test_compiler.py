@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Index,
     Integer,
     MetaData,
     Sequence,
@@ -21,7 +22,12 @@ from sqlalchemy import (
     insert,
     select,
 )
-from sqlalchemy.schema import CreateTable, DropColumnComment, DropTableComment
+from sqlalchemy.schema import (
+    CreateTable,
+    DropColumnComment,
+    DropIndex,
+    DropTableComment,
+)
 from sqlalchemy.sql import column, quoted_name, table
 from sqlalchemy.testing.assertions import AssertsCompiledSQL
 
@@ -30,6 +36,7 @@ from snowflake.sqlalchemy import (
     MAP,
     OBJECT,
     VARIANT,
+    HybridTable,
     InsertMulti,
     MergeInto,
     snowdialect,
@@ -228,6 +235,85 @@ class TestSnowflakeCompiler(AssertsCompiledSQL):
             "SELECT REGEXP_REPLACE(table1.name, %(name_1)s, %(name_2)s, 'i') AS anon_1 FROM table1",
             dialect="snowflake",
         )
+
+    def _hybrid_index(self, table_name, index_name, schema=None, col_name="val"):
+        metadata = MetaData()
+        table = HybridTable(
+            table_name,
+            metadata,
+            Column("id", Integer, primary_key=True),
+            Column(col_name, Integer),
+            schema=schema,
+        )
+        return Index(index_name, table.c[col_name])
+
+    def test_drop_index_schema_qualified(self):
+        # Snowflake: DROP INDEX [IF EXISTS] <table_name>.<index_name>
+        # (GH #765). Schema belongs on the table, not in place of it.
+        index = self._hybrid_index(
+            "drop_index_repro", "ix_drop_index_repro_val", schema="public"
+        )
+        self.assert_compile(
+            DropIndex(index),
+            "DROP INDEX public.drop_index_repro.ix_drop_index_repro_val",
+        )
+
+    def test_drop_index_unqualified(self):
+        index = self._hybrid_index("drop_index_repro", "ix_drop_index_repro_val")
+        self.assert_compile(
+            DropIndex(index),
+            "DROP INDEX drop_index_repro.ix_drop_index_repro_val",
+        )
+
+    def test_drop_index_if_exists(self):
+        index = self._hybrid_index(
+            "drop_index_repro", "ix_drop_index_repro_val", schema="public"
+        )
+        self.assert_compile(
+            DropIndex(index, if_exists=True),
+            "DROP INDEX IF EXISTS public.drop_index_repro.ix_drop_index_repro_val",
+        )
+
+    def test_drop_index_if_exists_unqualified(self):
+        index = self._hybrid_index("drop_index_repro", "ix_drop_index_repro_val")
+        self.assert_compile(
+            DropIndex(index, if_exists=True),
+            "DROP INDEX IF EXISTS drop_index_repro.ix_drop_index_repro_val",
+        )
+
+    def test_drop_index_quoted_identifiers(self):
+        index = self._hybrid_index("DropIndexRepro", "ix_Val", schema="Public")
+        self.assert_compile(
+            DropIndex(index),
+            'DROP INDEX "Public"."DropIndexRepro"."ix_Val"',
+        )
+
+    def test_drop_index_quoted_name(self):
+        index = self._hybrid_index(
+            quoted_name("drop_index_repro", True),
+            quoted_name("ix_drop_index_repro_val", True),
+            schema=quoted_name("public", True),
+        )
+        self.assert_compile(
+            DropIndex(index),
+            'DROP INDEX "public"."drop_index_repro"."ix_drop_index_repro_val"',
+        )
+
+    def test_drop_index_database_and_schema_qualified(self):
+        index = self._hybrid_index(
+            "drop_index_repro",
+            "ix_drop_index_repro_val",
+            schema="mydb.public",
+        )
+        self.assert_compile(
+            DropIndex(index),
+            "DROP INDEX mydb.public.drop_index_repro.ix_drop_index_repro_val",
+        )
+
+    def test_drop_index_requires_table(self):
+        index = Index("orphan_ix")
+        with pytest.raises(sa.exc.CompileError, match="requires the index's table"):
+            DropIndex(index).compile(dialect=snowdialect.dialect())
 
     def test_drop_table_comment(self):
         self.assert_compile(DropTableComment(table1), "COMMENT ON TABLE table1 IS ''")

@@ -28,7 +28,7 @@ from sqlalchemy.schema import (
 from sqlalchemy.sql import compiler, crud, expression, functions, sqltypes
 from sqlalchemy.sql import util as sql_util
 from sqlalchemy.sql.base import CompileState
-from sqlalchemy.sql.ddl import DropColumnComment, DropTableComment
+from sqlalchemy.sql.ddl import DropColumnComment, DropIndex, DropTableComment
 from sqlalchemy.sql.elements import BinaryExpression, BindParameter, Label, quoted_name
 from sqlalchemy.sql.expression import Executable
 from sqlalchemy.sql.operators import OperatorType
@@ -1718,6 +1718,25 @@ class SnowflakeDDLCompiler(compiler.DDLCompiler):
                 escape_string_literal_interior(file_format.comment)
             )
         return text
+
+    def visit_drop_index(self, drop: DropIndex, **kw: Any) -> str:
+        """Render ``DROP INDEX [IF EXISTS] <table>.<index>``.
+
+        Snowflake hybrid-table indexes are table-qualified
+        (https://docs.snowflake.com/en/sql-reference/sql/drop-index). SQLAlchemy's
+        default compiler emits PostgreSQL-style ``<schema>.<index>``, which
+        Snowflake then treats as a table name.
+        """
+        index = drop.element
+        if index.table is None:
+            raise sa_exc.CompileError(
+                "Snowflake DROP INDEX requires the index's table "
+                "(DROP INDEX <table>.<index>)"
+            )
+        if_exists = "IF EXISTS " if drop.if_exists else ""
+        table_name = self.preparer.format_table(index.table)
+        index_name = self._prepared_index_name(index, include_schema=False)
+        return f"DROP INDEX {if_exists}{table_name}.{index_name}"
 
     def visit_drop_table_comment(self, drop: DropTableComment, **kw: Any) -> str:
         """Snowflake does not support setting table comments as NULL.

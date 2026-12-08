@@ -9,6 +9,8 @@ Source code is also available at:
 
 # Unreleased Notes
 
+- Fix ``DROP INDEX`` compilation for hybrid tables to emit ``DROP INDEX [IF EXISTS] <table>.<index>`` instead of PostgreSQL-style ``DROP INDEX <schema>.<index>`` (GH #765).
+
 # Release Notes
 
 - v2.1.0 (Oct 26, 2026)
