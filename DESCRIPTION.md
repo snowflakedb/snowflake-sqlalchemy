@@ -9,6 +9,8 @@ Source code is also available at:
 
 # Unreleased Notes
 
+- Fix `TypeError: typing.Any cannot be used with isinstance()` from `create_engine()` when `private_key` is supplied as a URL query parameter on connector 5.x (GH #762).
+
 # Release Notes
 
 - v2.1.0 (Oct 26, 2026)

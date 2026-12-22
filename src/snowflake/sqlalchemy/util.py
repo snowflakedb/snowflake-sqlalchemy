@@ -224,6 +224,11 @@ def connector_param_types() -> dict[str, tuple[type, ...]]:
             # ``bool | None`` -> (bool,); a bare ``str`` -> (str,).  ``NoneType``
             # is dropped: optionality is irrelevant to casting a supplied string.
             candidates = typing.get_args(annotation) or (annotation,)
+            # ``Any`` (e.g. ``private_key``) names no type to cast to.  It is a class
+            # on Python 3.11+, so the ``type`` check below would let it through, but
+            # ``isinstance(value, Any)`` raises ``TypeError``.
+            if typing.Any in candidates:
+                continue
             types = tuple(
                 candidate
                 for candidate in candidates
