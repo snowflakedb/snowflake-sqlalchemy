@@ -10,6 +10,7 @@
 #
 
 import re
+from typing import Any
 
 import pytest
 import sqlalchemy
@@ -788,6 +789,31 @@ class TestCastQueryParams:
         msg = str(ei.value)
         assert f"Connection parameter {blocked!r} cannot be set via the URL" in msg
         assert "connect_args=" in msg
+
+
+class TestAnyTypedQueryParams:
+    """Connector params annotated ``Any`` have no type to cast to (GH #762)."""
+
+    def test_any_is_never_reported_as_an_expected_type(self):
+        """``Any`` is a class on Python 3.11+, but ``isinstance`` rejects it."""
+        offending = {
+            name: types
+            for name, types in connector_param_types().items()
+            if Any in types
+        }
+        assert offending == {}
+
+    def test_private_key_url_param_is_passed_through_unchanged(self):
+        """``ConnectionConfig.private_key`` is ``Any | None`` on connector 5.x."""
+        url = SAUrl.create(
+            "snowflake",
+            username="user",
+            host="myaccount",
+            query={"private_key": "MIIEvQIBADANBg==", "login_timeout": "30"},
+        )
+        _, opts = _dialect().create_connect_args(url)
+        assert opts["private_key"] == "MIIEvQIBADANBg=="
+        assert opts["login_timeout"] == 30
 
 
 class TestCreateConnectArgsNamespace:
