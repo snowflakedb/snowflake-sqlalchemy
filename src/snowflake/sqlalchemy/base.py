@@ -34,7 +34,7 @@ from sqlalchemy.sql.expression import Executable
 from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.sql.schema import Column, Identity, IdentityOptions
 from sqlalchemy.sql.selectable import Join, Lateral, Select, SelectState
-from sqlalchemy.sql.type_api import TypeEngine
+from sqlalchemy.sql.type_api import TypeDecorator, TypeEngine
 
 from ._constants import DIALECT_NAME, NOT_NULL
 from .custom_commands import (
@@ -843,7 +843,15 @@ class SnowflakeCompiler(compiler.SQLCompiler):
                 col = table.c[name_or_col]
             else:
                 col = name_or_col
-            return isinstance(getattr(col, "type", None), _SemiStructuredJSONMixin)
+            col_type = getattr(col, "type", None)
+            if col_type is None:
+                return False
+            # Resolve with_variant() and TypeDecorator to the type this dialect
+            # actually renders; the declared type alone hides the mixin.
+            col_type = col_type.dialect_impl(self.dialect)
+            if isinstance(col_type, TypeDecorator):
+                col_type = col_type.type_engine(self.dialect)
+            return isinstance(col_type, _SemiStructuredJSONMixin)
 
         table = insert_stmt.table
         values = getattr(insert_stmt, "_values", None)

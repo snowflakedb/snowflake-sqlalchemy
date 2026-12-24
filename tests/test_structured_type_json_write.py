@@ -309,6 +309,40 @@ class TestNestedInsertCompileState:
         assert "VALUES" not in sql
 
 
+class TestInsertSelectResolvesWrappedTypes:
+    """with_variant() and TypeDecorator columns still end up as ARRAY/OBJECT on
+    Snowflake, so their INSERT must be rendered as INSERT ... SELECT too."""
+
+    @staticmethod
+    def _insert_sql(col_type):
+        t = Table("t", MetaData(), Column("id", Integer), Column("v", col_type))
+        return _norm(
+            insert(t).values(id=1, v=["a"]).compile(dialect=SnowflakeDialect())
+        )
+
+    def test_with_variant_renders_select(self):
+        sql = self._insert_sql(
+            sqltypes.ARRAY(sqltypes.String).with_variant(ARRAY(), "snowflake")
+        )
+        assert sql.startswith("INSERT INTO t (id, v) SELECT")
+        assert "VALUES" not in sql
+
+    def test_type_decorator_renders_select(self):
+        class Wrapped(sqltypes.TypeDecorator):
+            impl = ARRAY
+            cache_ok = True
+
+        sql = self._insert_sql(Wrapped())
+        assert sql.startswith("INSERT INTO t (id, v) SELECT")
+        assert "VALUES" not in sql
+
+    def test_with_variant_for_other_dialect_keeps_values(self):
+        sql = self._insert_sql(
+            sqltypes.ARRAY(sqltypes.String).with_variant(ARRAY(), "postgresql")
+        )
+        assert "VALUES" in sql
+
+
 class TestLiteralProcessorNone:
     """Review fix: literal_processor must emit SQL NULL, not JSON 'null'."""
 

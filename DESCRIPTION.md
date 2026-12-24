@@ -9,6 +9,8 @@ Source code is also available at:
 
 # Unreleased Notes
 
+- Fix `INSERT` into a semi-structured column declared through `with_variant()` or a `TypeDecorator` being rendered as `VALUES (PARSE_JSON(...))`, which Snowflake rejects; it is now rendered as `INSERT ... SELECT` like a plain `ARRAY`/`OBJECT`/`VARIANT` column (#768).
+
 # Release Notes
 
 - v2.1.0 (Oct 26, 2026)
